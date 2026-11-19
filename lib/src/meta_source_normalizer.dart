@@ -27,5 +27,26 @@ Map<String, String?> normalizeAttributionMap(Map<String, String?> source) {
   }.entries) {
     result[pair.value] ??= result.remove(pair.key);
   }
+  if (isPaidAdSource(result['utmSource'])) {
+    result['utmMedium'] = 'paid';
+  }
   return result;
+}
+
+bool isPaidAdSource(String? value) {
+  switch (value?.trim().toLowerCase()) {
+    case 'facebook':
+    case 'instagram':
+    case 'meta':
+    case 'meta ads':
+    case 'google':
+    case 'googleads':
+    case 'google_ads':
+    case 'google.com':
+    case 'ads.google.com':
+    case 'adwords':
+      return true;
+    default:
+      return false;
+  }
 }

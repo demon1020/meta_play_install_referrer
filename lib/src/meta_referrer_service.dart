@@ -28,6 +28,9 @@ class MetaReferrerService {
       final cached = await storage.read();
       if (cached != null) return cached;
     }
+    if (await storage.isInitialized()) {
+      return await storage.read() ?? MetaAttributionResult(rawString: '', map: null);
+    }
     return _activeFetch ??= _refresh(key).whenComplete(() => _activeFetch = null);
   }
 
@@ -35,6 +38,7 @@ class MetaReferrerService {
     try {
       final raw = await fetcher();
       if (raw.isEmpty) {
+        await storage.markInitialized();
         final cached = await storage.read();
         return cached ?? MetaAttributionResult(rawString: '', map: null);
       }

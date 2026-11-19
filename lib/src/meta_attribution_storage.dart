@@ -5,6 +5,7 @@ import 'meta_source_normalizer.dart';
 
 class MetaAttributionStorage {
   static const _key = 'meta_play_install_referrer.attribution.v1';
+  static const _initializedKey = 'meta_play_install_referrer.initialized.v1';
   final Future<SharedPreferences> Function() preferences;
   const MetaAttributionStorage({this.preferences = SharedPreferences.getInstance});
 
@@ -15,7 +16,12 @@ class MetaAttributionStorage {
       _key,
       result.copyWith(map: normalized).toJsonString(),
     );
+    await prefs.setBool(_initializedKey, true);
   }
+
+  Future<bool> isInitialized() async => (await preferences()).getBool(_initializedKey) ?? false;
+
+  Future<void> markInitialized() async => (await preferences()).setBool(_initializedKey, true);
 
   Future<MetaAttributionResult?> read() async {
     final prefs = await preferences();
@@ -26,6 +32,9 @@ class MetaAttributionStorage {
       final normalized = result.map == null ? null : normalizeAttributionMap(result.map!);
       final migrated = result.copyWith(map: normalized);
       if (migrated.toJsonString() != value) await prefs.setString(_key, migrated.toJsonString());
+      if (prefs.getBool(_initializedKey) != true) {
+        await prefs.setBool(_initializedKey, true);
+      }
       return migrated;
     } on Object {
       await prefs.remove(_key);

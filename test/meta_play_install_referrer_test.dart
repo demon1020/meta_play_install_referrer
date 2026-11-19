@@ -34,6 +34,25 @@ void main() {
       expect(facebook.map?['utmCampaign'], 'fb4a');
     });
 
+    test('marks Meta and Google Ads attribution as paid', () async {
+      final facebook = await MetaPlayInstallReferrer.parse(
+        rawString: 'utm_source=facebook&utm_medium=organic',
+        metaInstallReferrerKey: '',
+      );
+      final google = await MetaPlayInstallReferrer.parse(
+        rawString: 'utm_source=google&utm_medium=cpc',
+        metaInstallReferrerKey: '',
+      );
+      final other = await MetaPlayInstallReferrer.parse(
+        rawString: 'utm_source=newsletter&utm_medium=email',
+        metaInstallReferrerKey: '',
+      );
+
+      expect(facebook.map?['utmMedium'], 'paid');
+      expect(google.map?['utmMedium'], 'paid');
+      expect(other.map?['utmMedium'], 'email');
+    });
+
     test('parses URL-encoded Meta JSON once and preserves raw input', () async {
       final content = Uri.encodeQueryComponent(
         jsonEncode(<String, Object>{
@@ -107,6 +126,89 @@ void main() {
         },
       );
       final result = await service.get(key: '');
+      expect(result.map?['utmSource'], 'facebook');
+      expect(fetches, 0);
+    });
+
+    test('initializes once and does not fetch again on later launches', () async {
+      var fetches = 0;
+      final firstService = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=facebook';
+        },
+      );
+      final first = await firstService.get(key: '');
+      final secondService = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=instagram';
+        },
+      );
+      final second = await secondService.get(key: '', useCache: false);
+
+      expect(first.map?['utmSource'], 'facebook');
+      expect(second.map?['utmSource'], 'facebook');
+      expect(fetches, 1);
+    });
+
+    test('initializes after an empty referrer and does not retry', () async {
+      var fetches = 0;
+      final firstService = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return '';
+        },
+      );
+      final first = await firstService.get(key: '');
+      final secondService = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=facebook';
+        },
+      );
+      final second = await secondService.get(key: '');
+
+      expect(first.rawString, isEmpty);
+      expect(second.rawString, isEmpty);
+      expect(fetches, 1);
+    });
+
+    test('clearing attribution does not reset initialization', () async {
+      var fetches = 0;
+      final service = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=facebook';
+        },
+      );
+      await service.get(key: '');
+      await MetaPlayInstallReferrer.clearAttribution();
+
+      final result = await service.get(key: '', useCache: false);
+
+      expect(result.rawString, isEmpty);
+      expect(result.map, isNull);
+      expect(fetches, 1);
+    });
+
+    test('manual save marks attribution as initialized', () async {
+      await MetaPlayInstallReferrer.saveAttribution(
+        MetaAttributionResult(
+          rawString: 'utm_source=facebook',
+          map: <String, String?>{'utmSource': 'facebook'},
+        ),
+      );
+      var fetches = 0;
+      final service = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=instagram';
+        },
+      );
+
+      final result = await service.get(key: '', useCache: false);
+
       expect(result.map?['utmSource'], 'facebook');
       expect(fetches, 0);
     });
