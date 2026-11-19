@@ -7,8 +7,10 @@ class MetaAttributionParser {
   final MetaAttributionDecryptor decryptor;
   const MetaAttributionParser({this.decryptor = const MetaAttributionDecryptor()});
 
-  Future<ParsedAttribution> parse(
-      {required String rawString, required String metaInstallReferrerKey}) async {
+  Future<ParsedAttribution> parse({
+    required String rawString,
+    required String metaInstallReferrerKey,
+  }) async {
     final values = Uri.parse('https://referrer.invalid/?$rawString').queryParameters;
     final map = <String, String?>{
       'utmSource': normalizeMetaSource(values['utm_source']),
@@ -46,17 +48,17 @@ class MetaAttributionParser {
   }
 
   Map<String, String?> _emptyMetaFields() => <String, String?>{
-        'campaign_id': null,
-        'campaign_name': null,
-        'adgroup_id': null,
-        'adgroup_name': null,
-        'ad_id': null,
-        'ad_name': null,
-        'publisher_platform': null,
-        'platform_position': null,
-        'account_id': null,
-        'ad_objective_name': null,
-      };
+    'campaign_id': null,
+    'campaign_name': null,
+    'adgroup_id': null,
+    'adgroup_name': null,
+    'ad_id': null,
+    'ad_name': null,
+    'publisher_platform': null,
+    'platform_position': null,
+    'account_id': null,
+    'ad_objective_name': null,
+  };
 }
 
 class ParsedAttribution {

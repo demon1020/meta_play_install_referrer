@@ -36,11 +36,14 @@ class MetaReferrerService {
       final raw = await fetcher();
       if (raw.isEmpty) {
         final cached = await storage.read();
-        return cached ?? const MetaAttributionResult(rawString: '', map: null);
+        return cached ?? MetaAttributionResult(rawString: '', map: null);
       }
       final parsed = await parser.parse(rawString: raw, metaInstallReferrerKey: key);
-      final result =
-          MetaAttributionResult(rawString: raw, map: parsed.map, decryptionError: parsed.error);
+      final result = MetaAttributionResult(
+        rawString: raw,
+        map: parsed.map,
+        decryptionError: parsed.error,
+      );
       await storage.save(result);
       return result;
     } catch (_) {

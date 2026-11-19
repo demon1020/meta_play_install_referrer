@@ -5,22 +5,28 @@ class MetaAttributionResult {
   final String rawString;
   final Map<String, String?>? map;
   final String? decryptionError;
+  static const schemaVersion = 1;
 
-  const MetaAttributionResult({
+  MetaAttributionResult({
     required this.rawString,
-    required this.map,
+    required Map<String, String?>? map,
     this.decryptionError,
-  });
+  }) : map = map == null ? null : Map.unmodifiable(Map<String, String?>.from(map));
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'rawString': rawString,
-        'map': map,
-        'decryptionError': decryptionError,
-      };
+    'schemaVersion': schemaVersion,
+    'rawString': rawString,
+    'map': map,
+    'decryptionError': decryptionError,
+  };
 
   String toJsonString() => jsonEncode(toJson());
 
   factory MetaAttributionResult.fromJson(Map<String, Object?> json) {
+    final version = json['schemaVersion'];
+    if (version is num && version > schemaVersion) {
+      throw FormatException('Unsupported attribution schema version: $version');
+    }
     final raw = json['rawString'];
     final rawString = raw is String ? raw : '';
     final rawMap = json['map'];

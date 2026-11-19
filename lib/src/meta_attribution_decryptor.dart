@@ -28,7 +28,8 @@ class MetaAttributionDecryptor {
     }
     if (encrypted.length <= 16) {
       throw const MetaDecryptionException(
-          'Encrypted payload must contain ciphertext and a 16-byte tag');
+        'Encrypted payload must contain ciphertext and a 16-byte tag',
+      );
     }
     final ciphertext = encrypted.sublist(0, encrypted.length - 16);
     final tag = encrypted.sublist(encrypted.length - 16);

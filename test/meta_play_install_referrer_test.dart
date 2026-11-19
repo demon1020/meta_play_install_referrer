@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta_play_install_referrer/meta_play_install_referrer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:meta_play_install_referrer/src/meta_referrer_service.dart';
 
 void main() {
   setUp(() async {
@@ -32,11 +35,13 @@ void main() {
     });
 
     test('parses URL-encoded Meta JSON once and preserves raw input', () async {
-      final content = Uri.encodeQueryComponent(jsonEncode(<String, Object>{
-        'app': '1728622824999623',
-        't': 1794890941,
-        'source': <String, String>{'data': 'bad', 'nonce': 'bad'},
-      }));
+      final content = Uri.encodeQueryComponent(
+        jsonEncode(<String, Object>{
+          'app': '1728622824999623',
+          't': 1794890941,
+          'source': <String, String>{'data': 'bad', 'nonce': 'bad'},
+        }),
+      );
       final raw = 'utm_source=apps.facebook.com&utm_content=$content';
       final result = await MetaPlayInstallReferrer.parse(
         rawString: raw,
@@ -66,11 +71,21 @@ void main() {
   });
 
   group('persistence and retrieval', () {
+    test('defensively copies the attribution map', () {
+      final source = <String, String?>{'utmSource': 'facebook'};
+      final result = MetaAttributionResult(rawString: '', map: source);
+      source['utmSource'] = 'instagram';
+      expect(result.map?['utmSource'], 'facebook');
+      expect(() => result.map!['utmSource'] = 'instagram', throwsUnsupportedError);
+    });
+
     test('saves, migrates, reads, and clears attribution', () async {
-      await MetaPlayInstallReferrer.saveAttribution(const MetaAttributionResult(
-        rawString: 'utm_source=apps.facebook.com',
-        map: <String, String?>{'utm_source': 'apps.facebook.com'},
-      ));
+      await MetaPlayInstallReferrer.saveAttribution(
+        MetaAttributionResult(
+          rawString: 'utm_source=apps.facebook.com',
+          map: <String, String?>{'utm_source': 'apps.facebook.com'},
+        ),
+      );
       final saved = await MetaPlayInstallReferrer.getSavedAttribution();
       expect(saved?.map?['utmSource'], 'facebook');
       await MetaPlayInstallReferrer.clearAttribution();
@@ -78,18 +93,52 @@ void main() {
     });
 
     test('returns cached data and does not fetch', () async {
-      await MetaPlayInstallReferrer.saveAttribution(const MetaAttributionResult(
-        rawString: 'utm_source=facebook',
-        map: <String, String?>{'utmSource': 'facebook'},
-      ));
+      await MetaPlayInstallReferrer.saveAttribution(
+        MetaAttributionResult(
+          rawString: 'utm_source=facebook',
+          map: <String, String?>{'utmSource': 'facebook'},
+        ),
+      );
       var fetches = 0;
-      MetaPlayInstallReferrer.configureForTesting(fetcher: () async {
-        fetches++;
-        return 'utm_source=instagram';
-      });
-      final result = await MetaPlayInstallReferrer.getAttribution(metaInstallReferrerKey: '');
+      final service = MetaReferrerService(
+        fetcher: () async {
+          fetches++;
+          return 'utm_source=instagram';
+        },
+      );
+      final result = await service.get(key: '');
       expect(result.map?['utmSource'], 'facebook');
       expect(fetches, 0);
+    });
+
+    test('preserves cached data when refresh fails', () async {
+      await MetaPlayInstallReferrer.saveAttribution(
+        MetaAttributionResult(
+          rawString: 'utm_source=facebook',
+          map: <String, String?>{'utmSource': 'facebook'},
+        ),
+      );
+      final service = MetaReferrerService(
+        fetcher: () async => throw StateError('Play unavailable'),
+      );
+      final result = await service.get(key: '', useCache: false);
+      expect(result.map?['utmSource'], 'facebook');
+    });
+
+    test('deduplicates concurrent refreshes', () async {
+      final completer = Completer<String>();
+      var fetches = 0;
+      final service = MetaReferrerService(
+        fetcher: () {
+          fetches++;
+          return completer.future;
+        },
+      );
+      final first = service.get(key: '', useCache: false);
+      final second = service.get(key: '', useCache: false);
+      completer.complete('utm_source=facebook');
+      await Future.wait(<Future<MetaAttributionResult>>[first, second]);
+      expect(fetches, 1);
     });
   });
 
@@ -98,27 +147,31 @@ void main() {
       final key = List<int>.generate(32, (index) => index);
       final nonce = List<int>.generate(12, (index) => 100 + index);
       final secretBox = await AesGcm.with256bits().encrypt(
-        utf8.encode(jsonEncode(<String, Object>{
-          'campaign_group_id': 10,
-          'campaign_group_name': 'Campaign',
-          'campaign_id': 20,
-          'campaign_name': 'Ad',
-          'adgroup_id': 30,
-          'adgroup_name': 'Ad Group',
-          'publisher_platform': 'facebook',
-        })),
+        utf8.encode(
+          jsonEncode(<String, Object>{
+            'campaign_group_id': 10,
+            'campaign_group_name': 'Campaign',
+            'campaign_id': 20,
+            'campaign_name': 'Ad',
+            'adgroup_id': 30,
+            'adgroup_name': 'Ad Group',
+            'publisher_platform': 'facebook',
+          }),
+        ),
         secretKey: SecretKey(key),
         nonce: nonce,
       );
       final encrypted = <int>[...secretBox.cipherText, ...secretBox.mac.bytes];
-      final content = Uri.encodeQueryComponent(jsonEncode(<String, Object>{
-        'app': 'app',
-        't': 1,
-        'source': <String, String>{
-          'data': encrypted.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
-          'nonce': nonce.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
-        },
-      }));
+      final content = Uri.encodeQueryComponent(
+        jsonEncode(<String, Object>{
+          'app': 'app',
+          't': 1,
+          'source': <String, String>{
+            'data': encrypted.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
+            'nonce': nonce.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
+          },
+        }),
+      );
       final result = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=facebook&utm_content=$content',
         metaInstallReferrerKey: key.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
