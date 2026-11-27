@@ -68,6 +68,10 @@ class MetaAttributionDecryptor {
     }
 
     return <String, String?>{
+      for (final entry in payload.entries)
+        entry.key.toString(): entry.value is Map || entry.value is List
+            ? jsonEncode(entry.value)
+            : entry.value?.toString(),
       'campaign_id': value('campaign_group_id'),
       'campaign_name': value('campaign_group_name'),
       'adgroup_id': value('campaign_id'),

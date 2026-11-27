@@ -42,5 +42,9 @@ class MetaAttributionStorage {
     }
   }
 
-  Future<void> clear() async => (await preferences()).remove(_key);
+  Future<void> clear() async {
+    final prefs = await preferences();
+    await prefs.remove(_key);
+    await prefs.remove(_initializedKey);
+  }
 }

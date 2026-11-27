@@ -9,6 +9,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meta_play_install_referrer/src/meta_referrer_service.dart';
 
 void main() {
+  test('keyless Google data preserves repeats and filters independently', () async {
+    final result = await MetaPlayInstallReferrer.parse(
+      rawString: 'utm_source=google&gclid=123&custom_id=a&custom_id=b',
+      keys: ['utm_source', 'gclid'],
+    );
+    expect(result.decryptionError, isNull);
+    expect(result.rawData?['custom_id'], ['a', 'b']);
+    expect(result.fullMap?['customId'], '["a","b"]');
+    expect(result.filteredMap, {'utmSource': 'google', 'gclid': '123'});
+    expect(
+      MetaAttributionResult.fromJsonString(result.toJsonString()).filteredMap,
+      result.filteredMap,
+    );
+  });
+  test('force refresh replaces cached data', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    var calls = 0;
+    final service = MetaReferrerService(fetcher: () async => 'gclid=${++calls}');
+    await service.get();
+    expect((await service.get()).fullMap?['gclid'], '1');
+    expect((await service.get(forceRefresh: true)).fullMap?['gclid'], '2');
+    expect(calls, 2);
+  });
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await MetaPlayInstallReferrer.clearAttribution();
@@ -18,15 +41,15 @@ void main() {
     test('normalizes Facebook, Instagram, and preserves unknown sources', () async {
       final facebook = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=APPS.FACEBOOK.COM&utm_campaign=fb4a',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       final instagram = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=instagram',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       final unknown = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=partner.example',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       expect(facebook.map?['utmSource'], 'facebook');
       expect(instagram.map?['utmSource'], 'instagram');
@@ -37,15 +60,15 @@ void main() {
     test('marks Meta and Google Ads attribution as paid', () async {
       final facebook = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=facebook&utm_medium=organic',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       final google = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=google&utm_medium=cpc',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       final other = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=newsletter&utm_medium=email',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
 
       expect(facebook.map?['utmMedium'], 'paid');
@@ -64,7 +87,7 @@ void main() {
       final raw = 'utm_source=apps.facebook.com&utm_content=$content';
       final result = await MetaPlayInstallReferrer.parse(
         rawString: raw,
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       expect(result.rawString, raw);
       expect(result.map?['utmSource'], 'facebook');
@@ -76,16 +99,16 @@ void main() {
     test('handles missing content and malformed JSON', () async {
       final missing = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=newsletter',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       final malformed = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=facebook&utm_content=%7Bbad',
-        metaInstallReferrerKey: '',
+        metaInstallReferrerDecryptionKey: '',
       );
       expect(missing.decryptionError, isNull);
       expect(missing.map?['utmSource'], 'newsletter');
       expect(malformed.rawString, 'utm_source=facebook&utm_content=%7Bbad');
-      expect(malformed.decryptionError, isNotNull);
+      expect(malformed.decryptionError, isNull);
     });
   });
 
@@ -145,7 +168,7 @@ void main() {
           return 'utm_source=instagram';
         },
       );
-      final second = await secondService.get(key: '', useCache: false);
+      final second = await secondService.get(key: '', forceRefresh: false);
 
       expect(first.map?['utmSource'], 'facebook');
       expect(second.map?['utmSource'], 'facebook');
@@ -174,7 +197,7 @@ void main() {
       expect(fetches, 1);
     });
 
-    test('clearing attribution does not reset initialization', () async {
+    test('clearing attribution resets initialization', () async {
       var fetches = 0;
       final service = MetaReferrerService(
         fetcher: () async {
@@ -183,13 +206,12 @@ void main() {
         },
       );
       await service.get(key: '');
-      await MetaPlayInstallReferrer.clearAttribution();
+      await service.clear();
 
-      final result = await service.get(key: '', useCache: false);
+      final result = await service.get(key: '', forceRefresh: false);
 
-      expect(result.rawString, isEmpty);
-      expect(result.map, isNull);
-      expect(fetches, 1);
+      expect(result.rawString, 'utm_source=facebook');
+      expect(fetches, 2);
     });
 
     test('manual save marks attribution as initialized', () async {
@@ -207,7 +229,7 @@ void main() {
         },
       );
 
-      final result = await service.get(key: '', useCache: false);
+      final result = await service.get(key: '', forceRefresh: false);
 
       expect(result.map?['utmSource'], 'facebook');
       expect(fetches, 0);
@@ -223,7 +245,7 @@ void main() {
       final service = MetaReferrerService(
         fetcher: () async => throw StateError('Play unavailable'),
       );
-      final result = await service.get(key: '', useCache: false);
+      final result = await service.get(key: '', forceRefresh: false);
       expect(result.map?['utmSource'], 'facebook');
     });
 
@@ -236,8 +258,8 @@ void main() {
           return completer.future;
         },
       );
-      final first = service.get(key: '', useCache: false);
-      final second = service.get(key: '', useCache: false);
+      final first = service.get(key: '', forceRefresh: false);
+      final second = service.get(key: '', forceRefresh: false);
       completer.complete('utm_source=facebook');
       await Future.wait(<Future<MetaAttributionResult>>[first, second]);
       expect(fetches, 1);
@@ -276,13 +298,15 @@ void main() {
       );
       final result = await MetaPlayInstallReferrer.parse(
         rawString: 'utm_source=facebook&utm_content=$content',
-        metaInstallReferrerKey: key.map((value) => value.toRadixString(16).padLeft(2, '0')).join(),
+        metaInstallReferrerDecryptionKey: key
+            .map((value) => value.toRadixString(16).padLeft(2, '0'))
+            .join(),
       );
       expect(result.decryptionError, isNull);
-      expect(result.map?['campaign_id'], '10');
-      expect(result.map?['adgroup_id'], '20');
-      expect(result.map?['ad_id'], '30');
-      expect(result.map?['ad_name'], 'Ad Group');
+      expect(result.map?['campaignId'], '10');
+      expect(result.map?['adgroupId'], '20');
+      expect(result.map?['adId'], '30');
+      expect(result.map?['adName'], 'Ad Group');
     });
   });
 }

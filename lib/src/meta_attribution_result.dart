@@ -1,72 +1,77 @@
 import 'dart:convert';
+import 'attribution_sanitizer.dart';
+import 'meta_source_normalizer.dart';
 
-/// The raw Play referrer and its normalized attribution values.
 class MetaAttributionResult {
   final String rawString;
-  final Map<String, String?>? map;
+  final Map<String, String?>? fullMap;
+  Map<String, String?>? get map => fullMap;
+  final Map<String, Object?>? rawData;
+  final Map<String, String?>? filteredMap;
   final String? decryptionError;
-  static const schemaVersion = 1;
-
+  static const schemaVersion = 2;
   MetaAttributionResult({
     required this.rawString,
-    required Map<String, String?>? map,
+    Map<String, String?>? map,
+    Map<String, String?>? fullMap,
+    Map<String, Object?>? rawData,
+    Map<String, String?>? filteredMap,
     this.decryptionError,
-  }) : map = map == null ? null : Map.unmodifiable(Map<String, String?>.from(map));
-
-  Map<String, Object?> toJson() => <String, Object?>{
+  }) : fullMap = (fullMap ?? map) == null
+           ? null
+           : Map.unmodifiable(normalizeAttributionMap(sanitizeMap(fullMap ?? map!))),
+       rawData = rawData == null ? null : Map.unmodifiable(rawData),
+       filteredMap = filteredMap == null ? null : Map.unmodifiable(filteredMap);
+  Map<String, Object?> toJson() => {
     'schemaVersion': schemaVersion,
     'rawString': rawString,
-    'map': map,
+    'fullMap': fullMap,
+    'rawData': rawData,
+    'filteredMap': filteredMap,
     'decryptionError': decryptionError,
   };
-
   String toJsonString() => jsonEncode(toJson());
-
   factory MetaAttributionResult.fromJson(Map<String, Object?> json) {
-    final version = json['schemaVersion'];
-    if (version is num && version > schemaVersion) {
-      throw FormatException('Unsupported attribution schema version: $version');
+    if ((json['schemaVersion'] as num? ?? 1) > schemaVersion) {
+      throw const FormatException('Unsupported schema');
     }
-    final raw = json['rawString'];
-    final rawString = raw is String ? raw : '';
-    final rawMap = json['map'];
-    Map<String, String?>? map;
-    if (rawMap is Map) {
-      map = <String, String?>{};
-      rawMap.forEach((key, value) {
-        if (key is String) {
-          map?[key] = value?.toString();
-        }
-      });
-    }
-    final error = json['decryptionError'];
     return MetaAttributionResult(
-      rawString: rawString,
-      map: map,
-      decryptionError: error is String ? error : null,
+      rawString: json['rawString'] as String? ?? '',
+      fullMap: (json['fullMap'] ?? json['map']) is Map
+          ? ((json['fullMap'] ?? json['map'])! as Map).cast<String, String?>()
+          : null,
+      rawData: (json['rawData'] as Map?)?.cast<String, Object?>(),
+      filteredMap: (json['filteredMap'] as Map?)?.cast<String, String?>(),
+      decryptionError: json['decryptionError'] as String?,
     );
   }
-
-  factory MetaAttributionResult.fromJsonString(String value) {
-    final decoded = jsonDecode(value);
-    if (decoded is! Map) {
-      throw const FormatException('Cached attribution is not a JSON object');
-    }
-    return MetaAttributionResult.fromJson(
-      decoded.map<String, Object?>((key, value) => MapEntry(key.toString(), value)),
-    );
-  }
-
+  factory MetaAttributionResult.fromJsonString(String value) =>
+      MetaAttributionResult.fromJson((jsonDecode(value) as Map).cast<String, Object?>());
   MetaAttributionResult copyWith({
     String? rawString,
     Map<String, String?>? map,
     String? decryptionError,
     bool clearDecryptionError = false,
-  }) {
+  }) => MetaAttributionResult(
+    rawString: rawString ?? this.rawString,
+    map: map ?? fullMap,
+    rawData: rawData,
+    filteredMap: filteredMap,
+    decryptionError: clearDecryptionError ? null : decryptionError ?? this.decryptionError,
+  );
+  MetaAttributionResult filter(Iterable<String>? keys) {
+    final wanted = keys?.map((k) => camelKey(k).toLowerCase()).toSet();
     return MetaAttributionResult(
-      rawString: rawString ?? this.rawString,
-      map: map ?? this.map,
-      decryptionError: clearDecryptionError ? null : decryptionError ?? this.decryptionError,
+      rawString: rawString,
+      fullMap: fullMap,
+      rawData: rawData,
+      decryptionError: decryptionError,
+      filteredMap: wanted == null
+          ? null
+          : {
+              for (final e in (fullMap ?? <String, String?>{}).entries)
+                if (wanted.contains(e.key.toLowerCase())) e.key: e.value,
+            },
     );
   }
 }
