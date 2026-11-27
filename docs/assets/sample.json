@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "rawString": "utm_source=google&utm_medium=cpc&gclid=demo-click&custom_id=a&custom_id=b",
+  "fullMap": {
+    "utmSource": "google",
+    "utmMedium": "paid",
+    "gclid": "demo-click",
+    "customId": "[\"a\",\"b\"]",
+    "utmCampaign": null,
+    "utmContent": null,
+    "utmTerm": null
+  },
+  "rawData": {
+    "utm_source": "google",
+    "utm_medium": "cpc",
+    "gclid": "demo-click",
+    "custom_id": [
+      "a",
+      "b"
+    ]
+  },
+  "filteredMap": {
+    "utmSource": "google",
+    "gclid": "demo-click"
+  },
+  "decryptionError": null
+}

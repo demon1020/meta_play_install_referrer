@@ -1,5 +1,5 @@
 name: meta_play_install_referrer
-description: Retrieve, decrypt, normalize, and persist Meta attribution from Google Play Install Referrer.
+description: Flutter Android install attribution with Google Play Install Referrer, optional Meta decryption, camelCase maps, filtering, and caching.
 version: 1.0.0
 homepage: https://pub.dev/packages/meta_play_install_referrer
 topics:
@@ -7,6 +7,7 @@ topics:
   - install-referrer
   - meta
   - android
+  - analytics
 
 environment:
   sdk: ">=3.11.0 <4.0.0"
