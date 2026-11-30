@@ -1,287 +1,177 @@
-# Flutter Android Install Attribution — Google Play Install Referrer & Meta Decryption
+# meta_play_install_referrer
 
-**meta_play_install_referrer** · Developed by **Baburam Nabik**
+**Flutter Android install attribution with Google Play Install Referrer and optional Meta decryption.**
 
-A Flutter package for Android install attribution using Google Play Install Referrer. Retrieve available campaign parameters, decrypt supported Meta attribution payloads, normalize data into camelCase, and access raw, complete, or custom-filtered results—with built-in caching.
+Read the install referrer provided by Google Play on Android. This Flutter package parses available campaign values, optionally decrypts supported Meta (Facebook and Instagram) attribution data, and caches the result on the device.
 
-![Google Play install attribution flowing through raw, full and filtered outputs into an optional in-house dashboard](doc/assets/overview.png)
+![Install referrer data parsed into app-readable attribution fields](doc/assets/overview.png)
 
-Query parsing · Optional Meta decryption · CamelCase maps · JSON serialization · Custom filtering · Local caching
+## What is this package for?
 
-## Why use this package?
+When someone installs your Android app through Google Play, the store may provide a referrer string with campaign information. This package reads and parses that string so your app can use the values.
 
-An install-referrer string is only the starting point. Applications still need to decode parameters, handle supported encrypted Meta payloads, standardize field names, select useful values, and avoid repeatedly retrieving the same attribution.
+This package only reads install-referrer information. It does not send data to Meta or your backend, track in-app events, or provide an analytics dashboard. To report sign-ups or purchases, send the attribution and your app's events to your own backend. Campaign values depend on the referrer Google Play provides; some or all fields may be missing.
 
-This package combines those tasks into a Flutter API. It uses the Flutter [play_install_referrer package](https://pub.dev/packages/play_install_referrer) internally to access Google Play Install Referrer, then adds parsing, optional Meta decryption, normalized outputs, filtering, and caching.
+It is useful when you want to collect available install campaign fields in your own app without writing your own referrer parser. It can read supplied Google Ads and custom UTM parameters without a Meta key. A click ID such as `gclid` is returned as supplied; this package does not look it up to fetch campaign details.
 
-## Use cases and business benefits
+## Platform and attribution support
 
-- **Less integration work:** one API for retrieval, parsing, sanitization, filtering, and persistence.
-- **Keyless non-Meta attribution:** read available Google Ads install referrer parameters and custom UTM campaign tracking data without a Meta key.
-- **Flexible data access:** retain the original string alongside full and filtered maps and JSON output.
-- **Efficient repeated access:** use memory caching and avoid writes when a refreshed result is unchanged.
-- **In-house attribution reporting:** send available fields to your backend and show them in your own admin panel.
-- **Potential tooling savings:** teams needing basic referrer-based reporting may reduce reliance on paid attribution tooling.
-- **Marketing insights:** combine acquisition data with your conversion, retention, purchase, and spend data to evaluate campaigns.
-
-For Android apps distributed through Google Play, this can be a useful foundation for company-owned reporting. Savings depend on requirements, backend costs, and maintenance. Better marketing decisions may improve revenue; this package does not guarantee revenue growth or replace every feature of an attribution platform.
-
-## Platform and attribution-source support
-
-| Environment | Live retrieval |
+| Platform or source | Support |
 |---|---|
-| Android with Google Play | Supported |
-| Other Android distribution channels | No store-specific integration |
-| iOS, web, macOS, Windows, Linux | Unsupported |
+| Android app installed through Google Play | Live install-referrer retrieval |
+| Other Android app stores | No store-specific live retrieval |
+| iOS, web, macOS, Windows, Linux | No live install-referrer retrieval |
+| Meta (Facebook and Instagram) | Public fields and the supported encrypted payload, with a valid key |
+| Google Ads and custom UTMs | Parses values supplied in the referrer; no Meta key needed |
 
-| Source | Available capability |
-|---|---|
-| Meta: Facebook and Instagram attribution | Public referrer fields and supported encrypted payload decryption with a valid key |
-| Google Ads | Supplied referrer parameters; no Meta key required |
-| Other platforms and custom campaigns | Generic query parsing; no dedicated platform integration implied |
+The `parse()` method can parse a referrer string on any platform. Live retrieval uses Google's [Play Install Referrer API](https://developer.android.com/google/play/installreferrer) through the [`play_install_referrer` Flutter package](https://pub.dev/packages/play_install_referrer).
 
-Fields depend on the actual referrer. Click identifiers are not automatically resolved into campaign details. Missing metadata is not fetched from advertising APIs.
+## Install
 
-See the [Google Play Install Referrer API](https://developer.android.com/google/play/installreferrer) and [library guidance](https://developer.android.com/google/play/installreferrer/library). Google recommends retrieving once after installation; information is available for 90 days and remains unchanged unless the app is reinstalled.
-
-## Installation and requirements
-
-Requires Dart **>=3.11.0 <4.0.0**, Flutter **>=3.41.0**, and Android with Google Play for live retrieval.
-
-Add the published package to your Flutter app:
+Requirements: Dart >=3.11.0 <4.0.0, Flutter >=3.41.0, and Android with Google Play for live retrieval.
 
 ```sh
 flutter pub add meta_play_install_referrer
 ```
 
-To use a local checkout while developing this package, use a path dependency instead:
+## Quick start
 
-```yaml
-dependencies:
-  meta_play_install_referrer:
-    path: ../meta_play_install_referrer
-```
-
-Clone this repository alongside your app and adjust the path as needed, then run `flutter pub get`. See the [changelog](CHANGELOG.md) for release history.
-
-## Quick start: Flutter install referrer without a Meta key
-
-For normal retrieval, your app needs one package call:
+Most apps only need `getAttribution()`. It retrieves the referrer on the first call and caches the result automatically for later calls.
 
 ```dart
-final attribution = await MetaPlayInstallReferrer.getAttribution();
-```
-
-It reads the Google Play referrer and reuses the cached result on later calls. If Meta's encrypted referrer is present, pass `metaInstallReferrerDecryptionKey`; otherwise leave the optional argument out. Send `attribution.toJson()` to your own backend if you need server-side reporting—the package does not upload it.
-
-Complete Flutter entry point:
-
-```dart
-import 'package:flutter/material.dart';
 import 'package:meta_play_install_referrer/meta_play_install_referrer.dart';
 
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MaterialApp(home: AttributionScreen()));
-}
+Future<void> loadInstallAttribution() async {
+  try {
+    final result = await MetaPlayInstallReferrer.getAttribution();
 
-class AttributionScreen extends StatelessWidget {
-  const AttributionScreen({super.key});
+    final source = result.fullMap?['utmSource'];
+    final campaign = result.fullMap?['utmCampaign'];
 
-  static final Future<MetaAttributionResult> attribution =
-      MetaPlayInstallReferrer.getAttribution();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: FutureBuilder<MetaAttributionResult>(
-        future: attribution,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(child: Text('Attribution unavailable'));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          // Demo only: choose appropriate fields for production display.
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: SelectableText(snapshot.data!.toJsonString()),
-            ),
-          );
-        },
-      ),
-    );
+    // Send this to your own backend if you need server-side reporting.
+    final dataForYourServer = result.toJson();
+    print('Source: $source, campaign: $campaign');
+    print(dataForYourServer);
+  } catch (error) {
+    // For example, Google Play services may be unavailable.
+    print('Could not read install attribution: $error');
   }
 }
 ```
 
-The Future is created once, outside build. Attribution loading does not delay runApp.
+Call `loadInstallAttribution()` from your app's startup or onboarding flow. The result may contain no campaign values if Google Play did not provide any.
 
-## Meta install referrer decryption
-
-With the same package import and initialized Flutter bindings:
+If you want only selected fields, pass `keys`:
 
 ```dart
 final result = await MetaPlayInstallReferrer.getAttribution(
-  metaInstallReferrerDecryptionKey:
-      const String.fromEnvironment('META_INSTALL_REFERRER_KEY'),
+  keys: const ['utmSource', 'utmCampaign'],
 );
+final selectedValues = result.filteredMap;
+```
+
+You can request names in snake_case or camelCase. The returned map uses camelCase. For example, `utm_campaign` becomes `utmCampaign`.
+
+## Optional: decrypt Meta attribution data
+
+Use this only if your install referrer contains Meta's supported encrypted payload. The key must be 64 hexadecimal characters (32 bytes). Provide the key at build time:
+
+```dart
+final result = await MetaPlayInstallReferrer.getAttribution(
+  metaInstallReferrerDecryptionKey: const String.fromEnvironment(
+    'META_REFERRER_DECRYPTION_KEY',
+  ),
+);
+
 if (result.decryptionError != null) {
-  // Available public fields and the original referrer remain accessible.
+  // The encrypted part could not be decrypted. Other available values remain usable.
 }
 ```
 
-The key is optional. Detected encrypted Meta payloads require a valid 32-byte hexadecimal key. Missing keys and authentication failures populate decryptionError. Google Ads and ordinary custom parameters do not need this key.
-
-A build-time key is embedded in the app; it is not confidential secret storage. This package does not currently provide a backend decryption callback. If a key becomes available after a keyless result was cached, use forceRefresh: true to retry decryption.
-
-## Raw, full, filtered, and JSON outputs
-
-| Field or method | Meaning |
-|---|---|
-| rawString | Exact supplied or retrieved referrer string |
-| rawData | Parsed query keys with original spelling; repeated values are lists |
-| fullMap | Sanitized camelCase keys and string/null values |
-| map | Alias for fullMap |
-| filteredMap | Requested subset; null when no keys are supplied |
-| decryptionError | Meta decryption failure message, otherwise null |
-| toJson() | JSON-compatible result object |
-| toJsonString() | Serialized JSON result |
-
-Nested query JSON remains a string in rawData. It is parsed and re-encoded with sanitized nested keys in fullMap. Decrypted Meta data is additionally included under rawData['decryptedMeta']; the untouched original remains in rawString.
-
-Parse sample data without contacting Google Play:
-
-```dart
-final result = await MetaPlayInstallReferrer.parse(
-  rawString: 'utm_source=google&utm_medium=cpc&gclid=demo-click'
-      '&custom_id=a&custom_id=b',
-  keys: ['utm_source', 'gclid'],
-);
-final original = result.rawString;
-final raw = result.rawData;
-final full = result.fullMap;
-final alias = result.map;
-final selected = result.filteredMap;
-final jsonObject = result.toJson();
-final jsonText = result.toJsonString();
-```
-
-Selected output:
-
-```json
-{"utmSource":"google","gclid":"demo-click"}
-```
-
-The raw custom_id is ["a","b"]; fullMap['customId'] is the JSON string '["a","b"]'. A value such as {"creative_id":"demo"} becomes the JSON string '{"creativeId":"demo"}' in the sanitized map.
-
-## Custom attribution filtering and camelCase
-
-```dart
-final result = await MetaPlayInstallReferrer.getAttribution(
-  keys: ['utm_source', 'utmCampaign', 'gclid'],
-);
-```
-
-Original and canonical names are accepted, with case-insensitive matching after normalization. Returned keys use camelCase. Omitted keys produce a null filteredMap, an empty list produces an empty map, and missing fields are omitted. Filtering does not replace the full cached result.
-
-Facebook/Instagram source aliases are normalized. Currently, recognized Meta and Google sources set utmMedium to paid, even when the original value was cpc or organic. Consult rawData for the original medium; this normalization is not independent proof of a paid conversion. Keys that normalize to the same name can collide; use rawString/rawData when exact distinctions matter.
-
-## Caching, refresh, persistence, and clearing
-
-For ordinary app use, call `getAttribution()` and let the package cache its result. You
-do not need to call `getSavedAttribution()` or `saveAttribution()` as part of the normal
-retrieval flow. Use the manual methods only when you need to read or write a result
-created outside that flow (for example, one returned by `parse()`).
-
-```dart
-// Normal flow: retrieves when needed and caches automatically.
-final result = await MetaPlayInstallReferrer.getAttribution();
-
-// Optional cache management for advanced cases:
-final saved = await MetaPlayInstallReferrer.getSavedAttribution(); // null if none
-await MetaPlayInstallReferrer.saveAttribution(result); // manually persist a result
-await MetaPlayInstallReferrer.clearAttribution();
-```
-
-The first service call loads stored data. Later calls reuse memory. Successful retrievals, including empty referrers, are cached. Concurrent fetches share a request. Refresh compares results and writes only when changed; failed refreshes return an existing cached result when available.
-
-Manual save stores the unfiltered result. Clear removes data and initialization state, allowing the next retrieval to fetch again. Do not use forceRefresh on every launch. The service does not monitor external storage changes.
-
-## Marketing analytics dashboard integration
-
-**Google Play install → package → application backend → company admin panel → campaign analysis**
-
-The backend and admin panel are components **you build**. The package has no dashboard or upload service.
-
-Choose fields appropriate to your reporting and serialize them for your own authenticated backend:
-
-```dart
-final result = await MetaPlayInstallReferrer.getAttribution(
-  keys: ['utmSource', 'utmCampaign', 'gclid'],
-);
-final payload = <String, Object?>{
-  'installationId': 'synthetic-install-001', // Replace with your own identifier.
-  'attribution': result.filteredMap,
-};
-// Send payload using your application's backend client.
-```
-
-Do not include the Meta decryption key. Your application handles identifiers, event collection, deduplication, storage, and dashboards. Useful views include source/campaign installation counts, sign-up and purchase cohorts, retention and revenue by acquisition cohort, and campaign returns when spend is separately imported.
-
-The referrer alone does not contain your purchase revenue or advertising spend. Install reporting and in-app conversion measurement are distinct; see [Google's app conversion guidance](https://support.google.com/google-ads/answer/16056245?hl=en).
-
-## Demo
-
-**Illustrative demo using sample data.** Values are generated through the public parser; this is not a device recording.
-
-![Animated sample of Google referrer parsing into raw, camelCase and filtered attribution maps](doc/assets/demo.gif)
-
-[Static demo fallback](doc/assets/demo.png) · [Asset generation instructions](tool/README.md)
-
-## Runnable example
-
-An Android example app is included in [`example/`](example). From the repository root:
+For example, run your app with:
 
 ```sh
-cd example
-flutter pub get
-flutter run
+flutter run --dart-define=META_REFERRER_DECRYPTION_KEY=YOUR_64_CHARACTER_HEX_KEY
 ```
 
-The app shows live Google Play retrieval, cached access, force refresh, and parsing a sample
-referrer without contacting Google Play. Live retrieval requires an Android device installed
-through Google Play; the sample parser works on an emulator or other supported Flutter host.
+A key included in a mobile app can be extracted, so treat it as public. Without a key, unencrypted referrer fields can still be read. If you add a key after a result has been cached, call `getAttribution(forceRefresh: true)` to retrieve and parse the referrer again. If decryption fails, check `result.decryptionError`.
 
-## Errors, limitations, and troubleshooting
+## Methods: which ones should I use?
 
-- Catch retrieval exceptions for unavailable Play services or other failures when no cached result exists. Inspect decryptionError separately.
-- An empty referrer is a valid cached result. No attribution field is guaranteed.
-- Ordinary non-JSON values are preserved. Malformed input can still fail parsing; handle exceptions from parse.
-- Decryption supports the implemented Meta payload shape; this is not a general encrypted-platform decoder.
-- Local persistence is not encrypted by this package. Avoid logging raw attribution or secrets in production.
-- Inputs longer than 8,192 characters use background-isolate parsing; smaller inputs avoid isolate startup overhead. Jank-free performance has not been verified on devices.
-- This is referrer-based attribution, not a cross-platform, multi-touch, fraud-detection, or conversion-postback service.
+| Method | What it does | Should I use it? |
+|---|---|---|
+| `getAttribution()` | Reads the Play referrer, parses it, and caches the result. | **Yes. This is the normal method for most apps.** |
+| `parse(rawString: ...)` | Parses a referrer string you already have; does not contact Google Play. | Only if you already have a raw string or want to parse sample data. |
+| `getSavedAttribution()` | Reads the result saved on this device; returns `null` if none exists. | Optional. Usually unnecessary because `getAttribution()` handles caching. |
+| `saveAttribution(result)` | Manually saves a result on this device. | Optional. Useful for saving a result created with `parse()` or obtained elsewhere. |
+| `clearAttribution()` | Deletes the result saved by this package. | Optional. Use if you need to clear the local attribution data. |
 
-## Migration and API reference
+To request Google Play again instead of using a cached result:
 
-metaInstallReferrerKey is now **metaInstallReferrerDecryptionKey**. Meta map keys use camelCase. Legacy stored maps are migrated on read.
+```dart
+final refreshed = await MetaPlayInstallReferrer.getAttribution(
+  forceRefresh: true,
+);
+```
 
-| API | Parameters / behavior |
-|---|---|
-| getAttribution | Optional decryption key, keys, forceRefresh (effective default false) |
-| parse | Required rawString; optional decryption key and keys; no Play retrieval |
-| getSavedAttribution | Returns cached/stored result or null |
-| saveAttribution | Persists a complete unfiltered result |
-| clearAttribution | Clears data and initialization state |
-| MetaAttributionResult.fromJson / fromJsonString | Deserialize result data |
+Do not force refresh on every app launch. The referrer is install-related data and typically does not change. `getAttribution()` uses its cached result unless you force a refresh.
 
-useCache is deprecated. useCache: false maps to a forced refresh; do not supply it together with forceRefresh. The decryption parameter rename and camelCase changes require call-site updates.
+## What is in the result?
 
-## Developer and license
+- `rawString`: the original referrer text.
+- `rawData`: parsed values with their original key names.
+- `fullMap`: cleaned values with camelCase keys, such as `utmSource`.
+- `filteredMap`: only the keys you requested with `keys`; otherwise `null`.
+- `decryptionError`: an explanation if supported Meta data could not be decrypted; otherwise `null`.
+- `toJson()` / `toJsonString()`: result as JSON data / JSON text.
 
-Developed by **Baburam Nabik**.
+Repeated query parameters are kept as a list in `rawData`; in `fullMap`, their value is represented as a JSON string. Nested JSON query values are also represented as JSON strings in the normalized map. When a supported Meta payload is decrypted, its fields are added to `fullMap` and its decrypted object is available at `rawData['decryptedMeta']`. The original input is retained in `rawString`.
 
-Copyright (c) 2026 Baburam Nabik. Licensed under the [MIT License](LICENSE), allowing use, modification, and distribution, including commercial use, subject to its notice requirements and warranty disclaimer.
+Meta and Google source aliases are normalized. For recognized Meta and Google sources, `utmMedium` is set to `paid`. This is a package normalization rule, not proof that an individual install or conversion came from a paid ad. Check `rawData` for the supplied values. No field is guaranteed to exist.
+
+## Send attribution to your backend
+
+This package only returns and locally caches the referrer. To use it in your own reports, send the relevant fields to your server with your app's normal authenticated networking code:
+
+```dart
+final result = await MetaPlayInstallReferrer.getAttribution(
+  keys: const ['utmSource', 'utmCampaign', 'gclid'],
+);
+
+final payload = <String, Object?>{
+  'attribution': result.filteredMap,
+};
+// POST payload using your app's backend client.
+```
+
+Do not send the Meta decryption key to your backend as part of this attribution payload. To report sign-ups, purchases, retention, or return on ad spend, your app/backend must also record those events and obtain ad spend separately. The package does not create an installation ID or perform event deduplication for you.
+
+## Try the example app
+
+The [`example/`](example) folder has a small Android app showing live retrieval, refresh, and parsing sample text. See [example instructions](example/README.md) for setup, including the optional Meta key. Live retrieval requires installing the app through Google Play on an Android device.
+
+The animated preview below uses sample data; it is not a recording of a live install:
+
+![Sample referrer parsing into raw, camelCase, and filtered values](doc/assets/demo.gif)
+
+If the GIF does not display, see the [static preview](doc/assets/demo.png). Asset generation notes are in [tool/README.md](tool/README.md).
+
+## Limits
+
+- Live referrer retrieval is Android/Google Play only. `parse()` can parse a string on other Flutter platforms.
+- Meta decryption works only for the supported Meta payload format and requires the correct key.
+- This package reads install attribution. It does not track clicks, record purchases, calculate ad spend, or replace a full attribution platform.
+- Catch exceptions from `getAttribution()` in case Play services or referrer retrieval is unavailable. Check `decryptionError` separately; a decryption failure does not necessarily prevent use of other available fields.
+- An empty referrer is a valid result and is cached. Parsing invalid input with `parse()` may throw an exception.
+- Local cached data is not encrypted by this package. Avoid logging raw referrer values or keys in production.
+- If you add a decryption key after an unencrypted result was cached, use `getAttribution(forceRefresh: true)` to retry parsing with the key.
+
+## More information
+
+- [Runnable example](example/README.md)
+- [Changelog](CHANGELOG.md)
+- [License](LICENSE)
+
+## License
+
+Developed by **Baburam Nabik**. Licensed under the [MIT License](LICENSE). See the [changelog](CHANGELOG.md) for release notes.
