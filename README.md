@@ -217,6 +217,20 @@ The referrer alone does not contain your purchase revenue or advertising spend. 
 
 [Static demo fallback](docs/assets/demo.png) · [Asset generation instructions](tool/README.md)
 
+## Runnable example
+
+An Android example app is included in [`example/`](example). From the repository root:
+
+```sh
+cd example
+flutter pub get
+flutter run
+```
+
+The app shows live Google Play retrieval, cached access, force refresh, and parsing a sample
+referrer without contacting Google Play. Live retrieval requires an Android device installed
+through Google Play; the sample parser works on an emulator or other supported Flutter host.
+
 ## Errors, limitations, and troubleshooting
 
 - Catch retrieval exceptions for unavailable Play services or other failures when no cached result exists. Inspect decryptionError separately.
