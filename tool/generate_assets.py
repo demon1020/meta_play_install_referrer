@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/assets"
+OUT = ROOT / "doc/assets"
 DATA = json.loads((OUT / "sample.json").read_text())
 BG, CARD, TEXT, MUTED, ACCENT = "#101b2c", "#1b2b42", "#f1f5fa", "#b9c9dd", "#62e3bf"
 

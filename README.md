@@ -4,7 +4,7 @@
 
 A Flutter package for Android install attribution using Google Play Install Referrer. Retrieve available campaign parameters, decrypt supported Meta attribution payloads, normalize data into camelCase, and access raw, complete, or custom-filtered results—with built-in caching.
 
-![Google Play install attribution flowing through raw, full and filtered outputs into an optional in-house dashboard](docs/assets/overview.png)
+![Google Play install attribution flowing through raw, full and filtered outputs into an optional in-house dashboard](doc/assets/overview.png)
 
 Query parsing · Optional Meta decryption · CamelCase maps · JSON serialization · Custom filtering · Local caching
 
@@ -48,13 +48,21 @@ See the [Google Play Install Referrer API](https://developer.android.com/google/
 
 Requires Dart **>=3.11.0 <4.0.0**, Flutter **>=3.41.0**, and Android with Google Play for live retrieval.
 
+Add the published package to your Flutter app:
+
+```sh
+flutter pub add meta_play_install_referrer
+```
+
+To use a local checkout while developing this package, use a path dependency instead:
+
 ```yaml
 dependencies:
   meta_play_install_referrer:
     path: ../meta_play_install_referrer
 ```
 
-Clone this repository alongside your app and adjust the local path above, then run flutter pub get. The package listing was not available on pub.dev when this documentation was checked. These examples describe the repository API; see the [changelog](CHANGELOG.md). After publication, hosted installation will use flutter pub add meta_play_install_referrer.
+Clone this repository alongside your app and adjust the path as needed, then run `flutter pub get`. See the [changelog](CHANGELOG.md) for release history.
 
 ## Quick start: Flutter install referrer without a Meta key
 
@@ -213,9 +221,9 @@ The referrer alone does not contain your purchase revenue or advertising spend. 
 
 **Illustrative demo using sample data.** Values are generated through the public parser; this is not a device recording.
 
-![Animated sample of Google referrer parsing into raw, camelCase and filtered attribution maps](docs/assets/demo.gif)
+![Animated sample of Google referrer parsing into raw, camelCase and filtered attribution maps](doc/assets/demo.gif)
 
-[Static demo fallback](docs/assets/demo.png) · [Asset generation instructions](tool/README.md)
+[Static demo fallback](doc/assets/demo.png) · [Asset generation instructions](tool/README.md)
 
 ## Runnable example
 

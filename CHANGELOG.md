@@ -1,9 +1,13 @@
-## Unreleased
-
-* Added complete raw/full/filtered attribution views, camelCase keys, optional Meta decryption, and generic platform parameter preservation.
-* Added memory caching and forceRefresh, with unchanged-result write suppression and reset on clear.
-* Added background parsing for large payloads and schema-v2 serialization.
+# Changelog
 
 ## 1.0.0
 
-* Initial release with Play Install Referrer retrieval, Meta AES-256-GCM decryption, source normalization, and persistent attribution storage.
+Initial public release.
+
+- Retrieve Android install referrer data through Google Play Install Referrer.
+- Parse raw query parameters and preserve repeated values and the original referrer string.
+- Optionally decrypt supported Meta attribution payloads with an AES-256-GCM key.
+- Expose raw, normalized full, filtered, and JSON-serializable attribution results.
+- Normalize source aliases and keys to camelCase while retaining generic parameters.
+- Cache results in memory and persistent storage, with force refresh and clear operations.
+- Parse large payloads in a background isolate.

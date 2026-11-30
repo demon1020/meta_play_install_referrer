@@ -15,8 +15,8 @@ void main() {
       rawString: 'extra=${Uri.encodeQueryComponent('{"creative_id":"demo"}')}',
     );
     expect(nested.fullMap?['extra'], '{"creativeId":"demo"}');
-    Directory('docs/assets').createSync(recursive: true);
-    File('docs/assets/sample.json').writeAsStringSync(
+    Directory('doc/assets').createSync(recursive: true);
+    File('doc/assets/sample.json').writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert(result.toJson()),
     );
   });
