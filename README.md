@@ -66,6 +66,14 @@ Clone this repository alongside your app and adjust the path as needed, then run
 
 ## Quick start: Flutter install referrer without a Meta key
 
+For normal retrieval, your app needs one package call:
+
+```dart
+final attribution = await MetaPlayInstallReferrer.getAttribution();
+```
+
+It reads the Google Play referrer and reuses the cached result on later calls. If Meta's encrypted referrer is present, pass `metaInstallReferrerDecryptionKey`; otherwise leave the optional argument out. Send `attribution.toJson()` to your own backend if you need server-side reporting—the package does not upload it.
+
 Complete Flutter entry point:
 
 ```dart
@@ -183,10 +191,18 @@ Facebook/Instagram source aliases are normalized. Currently, recognized Meta and
 
 ## Caching, refresh, persistence, and clearing
 
+For ordinary app use, call `getAttribution()` and let the package cache its result. You
+do not need to call `getSavedAttribution()` or `saveAttribution()` as part of the normal
+retrieval flow. Use the manual methods only when you need to read or write a result
+created outside that flow (for example, one returned by `parse()`).
+
 ```dart
-final saved = await MetaPlayInstallReferrer.getSavedAttribution();
-final fresh = await MetaPlayInstallReferrer.getAttribution(forceRefresh: true);
-await MetaPlayInstallReferrer.saveAttribution(fresh);
+// Normal flow: retrieves when needed and caches automatically.
+final result = await MetaPlayInstallReferrer.getAttribution();
+
+// Optional cache management for advanced cases:
+final saved = await MetaPlayInstallReferrer.getSavedAttribution(); // null if none
+await MetaPlayInstallReferrer.saveAttribution(result); // manually persist a result
 await MetaPlayInstallReferrer.clearAttribution();
 ```
 

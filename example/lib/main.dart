@@ -4,6 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:meta_play_install_referrer/meta_play_install_referrer.dart';
 
+const _metaReferrerDecryptionKey =
+    String.fromEnvironment('META_REFERRER_DECRYPTION_KEY');
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AttributionExampleApp());
@@ -39,6 +42,8 @@ class _AttributionPageState extends State<AttributionPage> {
           ? 'Fresh Google Play referrer'
           : 'Live Google Play referrer';
       _request = MetaPlayInstallReferrer.getAttribution(
+        metaInstallReferrerDecryptionKey:
+            _metaReferrerDecryptionKey.isEmpty ? null : _metaReferrerDecryptionKey,
         keys: const ['utmSource', 'utmMedium', 'utmCampaign', 'gclid'],
         forceRefresh: refresh,
       );
